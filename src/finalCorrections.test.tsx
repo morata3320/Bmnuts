@@ -119,6 +119,7 @@ describe('correcciones finales de granel, filtros e imágenes', () => {
 
   it('activa Harinas con sus 20 fichas y permite apagar la categoría pulsándola otra vez', () => {
     const container = renderCatalog();
+    act(() => buttonWithText(container, 'Categorías').click());
     act(() => buttonWithText(container, 'Harinas y derivados').click());
     expect(container.querySelector('h1')?.textContent).toBe('Harinas y derivados');
     expect(container.textContent).toContain('20 resultados');
@@ -132,6 +133,7 @@ describe('correcciones finales de granel, filtros e imágenes', () => {
 
   it('apaga una subcategoría activa y limpia la incompatible al cambiar de familia', () => {
     const container = renderCatalog();
+    act(() => buttonWithText(container, 'Categorías').click());
     act(() => buttonWithText(container, 'Frutos secos y snacks').click());
     act(() => buttonWithText(container, 'Almendras').click());
     expect(buttonWithText(container, 'Almendras').getAttribute('aria-pressed')).toBe('true');
@@ -141,6 +143,26 @@ describe('correcciones finales de granel, filtros e imágenes', () => {
     act(() => buttonWithText(container, 'Especias y condimentos').click());
     expect(container.textContent).not.toContain('Subcategorías de Frutos secos');
     expect(container.querySelector('h1')?.textContent).toBe('Especias y condimentos');
+  });
+
+  it('permite explorar una familia sin activarla y quitar su subcategoría desde un chip', () => {
+    const container = renderCatalog();
+    const trigger = buttonWithText(container, 'Categorías');
+    const panel = container.querySelector('.catalog-filters')!;
+    expect(panel.hasAttribute('inert')).toBe(true);
+    act(() => trigger.click());
+    const expand = panel.querySelector<HTMLButtonElement>('[aria-label="Subcategorías de Frutos secos y snacks"]')!;
+    act(() => expand.click());
+    expect(container.querySelector('h1')?.textContent).toBe('Todos los productos');
+    act(() => buttonWithText(container, 'Almendras').click());
+    expect(container.querySelector('h1')?.textContent).toBe('Frutos secos y snacks');
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(panel.hasAttribute('inert')).toBe(true);
+    const chip = container.querySelector<HTMLButtonElement>('[aria-label="Quitar Almendras"]')!;
+    act(() => chip.click());
+    expect(container.querySelector('[aria-label="Quitar Almendras"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Quitar Frutos secos y snacks"]')).not.toBeNull();
   });
 
   it('el chip de colección se deselecciona y conserva el resto del catálogo', () => {
@@ -155,8 +177,8 @@ describe('correcciones finales de granel, filtros e imágenes', () => {
   it('usa metadata por asset y reemplaza la foto incorrecta de dátil por el placeholder', () => {
     expect(getProductImagePresentation('pistacho-con-cascara').scale).toBeGreaterThan(1);
     expect(getProductImagePresentation('nuez-macadamia').scale).toBeLessThan(1);
-    expect(productImageIncidents).toEqual([
-      expect.objectContaining({ slug: 'datil-sin-pepa' }),
+    expect(productImageIncidents.map(({ slug }) => slug).sort()).toEqual([
+      'arandano-negro', 'ciruela-pasa', 'datil-sin-pepa', 'haba-de-dulce', 'mani-salado', 'pasa-negra',
     ]);
     const date = getPublishedProducts().find((product) => product.slug === 'datil-sin-pepa')!;
     expect(date.images).toEqual([]);

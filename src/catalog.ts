@@ -2,6 +2,7 @@ import raw from './catalogo-bmnuts.json';
 import publicInventory from './data/catalogo-publico-2026.json';
 import publicPricing from './data/precios-publicos-2026.json';
 import { getProductImagePresentation } from './data/productImagePresentation';
+import { getCondimentImage } from './data/condimentImages';
 
 export type AvailabilityPolicy = 'habitual' | 'intermitente' | 'sin_confirmacion';
 export type PublicSaleMode = 'bulk' | 'fixed_product' | 'unit' | 'jar' | 'restricted' | 'unknown';
@@ -156,7 +157,16 @@ const publishedProducts = [
       pricePresentationLabel: directPrice?.presentationLabel ?? onlyVariant?.pricePresentationLabel ?? null,
     };
   })
-  .map((product) => getProductImagePresentation(product.slug).usable ? product : { ...product, images: [] });
+  .map((product): Product => {
+    const presentation = getProductImagePresentation(product.slug);
+    const image = presentation.usable ? getCondimentImage(product.id, product.slug) : undefined;
+    return {
+      ...product,
+      name: product.id === 'BMN-007' ? 'Nuez' : product.name,
+      images: image ? [image.src] : presentation.usable ? product.images : [],
+      imageAlt: image?.alt ?? (product.id === 'BMN-007' ? 'Nuez en cuenco' : product.imageAlt),
+    };
+  });
 
 export const getCatalogCategories = () => {
   const categories = new Map<string, Category>();
@@ -191,6 +201,7 @@ export const searchProducts = (products: Product[], query: string) => {
     normalizeSearch(
       [
         product.name,
+        product.id === 'BMN-007' ? 'nuez común' : '',
         product.categoryId,
         product.subcategory,
         product.shortDescription,

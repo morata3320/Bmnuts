@@ -76,7 +76,7 @@ export function ProductPresentations({ product }: { product: Product }) {
               <p>{summary.detail}</p>
               {isFractional && summary.options.length > 0 && (
                 <div className="product-presentations__options" aria-label={`Seleccionar presentación de ${entry.label}`}>
-                  {summary.options.map((option) => {
+                  {summary.options.filter((option) => entry.saleMode !== 'bulk' || !isDisabled(option)).map((option) => {
                     const id = optionId(option);
                     const isSelected = selectedId === id;
                     return (

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
   BrowserRouter,
@@ -7,6 +7,8 @@ import {
   Route,
   Routes,
   useNavigate,
+  useLocation,
+  useNavigationType,
   useParams,
   useSearchParams,
 } from 'react-router-dom';
@@ -14,11 +16,13 @@ import {
   ArrowRight,
   ArrowUp,
   Bell,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Download,
   Heart,
   Leaf,
+  LayoutGrid,
   Menu,
   Search,
   Star,
@@ -180,7 +184,7 @@ export function ProductMedia({ product }: { product: Product }) {
   const [failed, setFailed] = useState(false);
   const image = product.images[0];
   const hasImage = Boolean(image && !failed);
-  const presentation = getProductImagePresentation(product.slug);
+  const presentation = getProductImagePresentation(product.slug, image);
 
   return (
     <button
@@ -199,6 +203,8 @@ export function ProductMedia({ product }: { product: Product }) {
               {!loaded && <HamsterLoader />}
               <img
                 src={image}
+                loading="lazy"
+                decoding="async"
                 alt={product.imageAlt || `Fotografía de ${product.name}`}
                 style={{
                   objectPosition: presentation.objectPosition,
@@ -251,7 +257,6 @@ export function ProductCard({
       <div className="product-card__content">
         <small>{product.subcategory}</small>
         <h3>{product.name}</h3>
-        <p className="product-summary">{product.shortDescription}</p>
         {product.variants && product.variants.length > 1 && (
           <small className="product-variant-count">{product.variants.length} presentaciones</small>
         )}
@@ -353,6 +358,9 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const searchToggle = useRef<HTMLButtonElement>(null);
+  const location = useLocation();
   const navigate = useNavigate();
   const results = useMemo(() => searchProducts(products, query).slice(0, 6), [query]);
   const [tagline] = useState(() => {
@@ -361,6 +369,30 @@ export function Header() {
     sessionStorage.setItem('bm-last-tagline', next);
     return next;
   });
+
+  useEffect(() => {
+    setSearchOpen(false);
+    setMenuOpen(false);
+  }, [location.key]);
+
+  useEffect(() => {
+    if (!searchOpen) return;
+    inputRef.current?.focus();
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !searchRef.current?.contains(event.target)) setSearchOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setSearchOpen(false);
+      searchToggle.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [searchOpen]);
 
   const submitSearch = () => {
     const value = query.trim();
@@ -389,6 +421,7 @@ export function Header() {
           {menuOpen ? <X /> : <Menu />}
         </button>
       </div>
+      <div className="header-nav-band">
       <div className="header-nav-row">
         <nav className={menuOpen ? 'is-open' : ''} aria-label="Navegación principal">
           {[
@@ -402,30 +435,25 @@ export function Header() {
             </NavLink>
           ))}
         </nav>
+        <div className="site-search" ref={searchRef}>
+        <button ref={searchToggle} className="search-toggle" type="button" aria-label={searchOpen ? 'Cerrar búsqueda' : 'Abrir búsqueda'} aria-expanded={searchOpen} aria-controls="site-search-panel" onClick={() => {
+          setSearchOpen((open) => !open);
+          setMenuOpen(false);
+        }}>{searchOpen ? <X /> : <Search />}</button>
         <form
-          className={`site-search${searchOpen || query ? ' is-open' : ''}`}
+          id="site-search-panel"
+          className="site-search-panel"
+          hidden={!searchOpen}
           role="search"
           onSubmit={(event) => {
             event.preventDefault();
             submitSearch();
           }}
         >
-          <Search className="search-icon" aria-hidden="true" />
           <input
             ref={inputRef}
             value={query}
-            onFocus={() => setSearchOpen(true)}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSearchOpen(true);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                setQuery('');
-                setSearchOpen(false);
-                inputRef.current?.blur();
-              }
-            }}
+            onChange={(event) => setQuery(event.target.value)}
             aria-label="Buscar productos"
             placeholder="Buscar productos"
           />
@@ -450,6 +478,8 @@ export function Header() {
             </div>
           )}
         </form>
+        </div>
+      </div>
       </div>
     </header>
   );
@@ -542,7 +572,6 @@ function FeaturedProductsCarousel({ favorites, onContact }: { favorites: Favorit
 }
 
 function Home({ favorites, onContact }: { favorites: Favorites; onContact: (product?: string) => void }) {
-  const heroProducts = products.filter((product) => product.images[0]).slice(0, 3);
   return (
     <main>
       <section className="hero">
@@ -555,14 +584,9 @@ function Home({ favorites, onContact }: { favorites: Favorites; onContact: (prod
             <DownloadButton />
           </div>
         </div>
-        <div className="hero-gallery" aria-label="Selección de productos BM Nuts">
-          {heroProducts.map((product) => (
-            <figure key={product.id}>
-              <img src={product.images[0]} alt={product.imageAlt || product.name} />
-              <figcaption>{product.name}</figcaption>
-            </figure>
-          ))}
-        </div>
+        <figure className="hero-gallery">
+          <img src="/images/editorial/coleccion-desayunos.webp" alt="Composición con almendras, avena, semillas y frutos deshidratados" fetchPriority="high" />
+        </figure>
       </section>
 
       <ThemedCollections />
@@ -571,13 +595,22 @@ function Home({ favorites, onContact }: { favorites: Favorites; onContact: (prod
 
       <section className="featured-section">
         <div className="section-shell">
-          <span className="eyebrow eyebrow--light">Una selección para empezar</span>
           <h2>Selección editorial</h2>
           <FeaturedProductsCarousel favorites={favorites} onContact={onContact} />
         </div>
       </section>
     </main>
   );
+}
+
+const subcategoriesByFamily = new Map(categories.map((category) => {
+  const items = getCategorySubcategories(products, category.id);
+  return [category.id, items.length === 1 && normalizeSearch(items[0]) === normalizeSearch(category.name) ? [] : items] as const;
+}));
+
+function FilterChip({ label, onRemove, collection = false }: { label: string; onRemove: () => void; collection?: boolean }) {
+  return <button type="button" className={collection ? 'catalog-filter-chip collection-filter-chip' : 'catalog-filter-chip'} aria-pressed="true"
+    aria-label={`Quitar ${collection ? 'colección ' : ''}${label}`} onClick={onRemove}>{label}<X aria-hidden="true" /></button>;
 }
 
 export function CatalogPage({ favorites, onContact }: { favorites: Favorites; onContact: (product?: string) => void }) {
@@ -587,15 +620,50 @@ export function CatalogPage({ favorites, onContact }: { favorites: Favorites; on
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(() => searchParams.get('q') || '');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [expandedFamily, setExpandedFamily] = useState<string | null>(null);
+  const filterRoot = useRef<HTMLDivElement>(null);
+  const filterTrigger = useRef<HTMLButtonElement>(null);
+  const closeFilters = () => {
+    setFiltersOpen(false);
+    filterTrigger.current?.focus();
+  };
   const selectedCollection = getCollectionProducts(searchParams.get('coleccion'));
   const currentCategory = categories.find((category) => category.id === categoria);
   const selectedSubcategory = currentCategory ? searchParams.get('subcategoria') : null;
-  const categorySubcategories = currentCategory ? getCategorySubcategories(products, currentCategory.id) : [];
-  const subcategories = currentCategory && categorySubcategories.length === 1 && normalizeSearch(categorySubcategories[0]) === normalizeSearch(currentCategory.name)
-    ? []
-    : categorySubcategories;
+  const routeQuery = searchParams.get('q') || '';
+  useEffect(() => setQuery(routeQuery), [routeQuery]);
 
-  useEffect(() => setQuery(searchParams.get('q') || ''), [searchParams]);
+  useEffect(() => {
+    if (!filtersOpen) return;
+    const panel = filterRoot.current?.querySelector<HTMLElement>('.catalog-filters');
+    const mobile = window.matchMedia?.('(max-width: 767px)').matches;
+    const previousOverflow = document.body.style.overflow;
+    panel?.querySelector('button')?.focus();
+    if (mobile) document.body.style.overflow = 'hidden';
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Element && (!filterRoot.current?.contains(event.target) || event.target.matches('.catalog-filter-scrim'))) closeFilters();
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeFilters();
+      if (event.key !== 'Tab' || !mobile || !panel) return;
+      const buttons = [...panel.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+        .filter((button) => !button.closest('[hidden]'));
+      const first = buttons[0];
+      const last = buttons.at(-1);
+      if (!panel.contains(document.activeElement) || document.activeElement === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', handleKey);
+      if (mobile) document.body.style.overflow = previousOverflow;
+    };
+  }, [filtersOpen]);
 
   const visibleProducts = useMemo(
     () =>
@@ -617,11 +685,18 @@ export function CatalogPage({ favorites, onContact }: { favorites: Favorites; on
     navigate({ pathname: nextCategoryId ? `/catalogo/${nextCategoryId}` : '/catalogo', search: next.toString() });
   };
 
-  const selectSubcategory = (subcategory: string | null) => {
+  const removeParam = (param: string) => {
     const next = new URLSearchParams(searchParams);
-    if (subcategory && selectedSubcategory !== subcategory) next.set('subcategoria', subcategory);
-    else next.delete('subcategoria');
+    next.delete(param);
     setSearchParams(next);
+  };
+
+  const selectSubcategory = (subcategory: string | null, family = currentCategory?.id) => {
+    const next = new URLSearchParams(searchParams);
+    if (subcategory && (family !== currentCategory?.id || selectedSubcategory !== subcategory)) next.set('subcategoria', subcategory);
+    else next.delete('subcategoria');
+    if (family && family !== currentCategory?.id) navigate({ pathname: `/catalogo/${family}`, search: next.toString() });
+    else setSearchParams(next);
   };
 
   const hasActiveFilters = Boolean(currentCategory || selectedSubcategory || selectedCollection || query || onlyFavorites);
@@ -631,88 +706,77 @@ export function CatalogPage({ favorites, onContact }: { favorites: Favorites; on
       <span className="eyebrow">Catálogo BM Nuts</span>
       <h1>{selectedCollection?.collection.titulo || currentCategory?.name || 'Todos los productos'}</h1>
       <p className="page-intro">Explora el catálogo informativo y conoce cada producto antes de contactarnos.</p>
-      <section className="catalog-filters" aria-label="Filtros del catálogo">
-        <span className="catalog-filters__label">Familias principales</span>
-        <div className="filter-chip-row">
-          <button type="button" className={!currentCategory ? 'is-active' : ''} aria-pressed={!currentCategory} onClick={() => selectCategory(null)}>Todos</button>
-          {categories.filter((category) => !category.isComplementary).map((category) => (
-            <button
-              key={category.id}
-              type="button"
-              disabled={category.isComingSoon}
-              className={currentCategory?.id === category.id ? 'is-active' : ''}
-              aria-pressed={currentCategory?.id === category.id}
-              title={category.isComingSoon ? 'Sin productos disponibles todavía' : undefined}
-              onClick={() => selectCategory(category.id)}
-            >
-              {category.name}{category.isComingSoon && <small>Próximamente</small>}
-            </button>
-          ))}
-        </div>
-        <span className="catalog-filters__label">Más productos</span>
-        <div className="filter-chip-row filter-chip-row--secondary">
-          {categories.filter((category) => category.isComplementary).map((category) => (
-            <button
-              key={category.id}
-              type="button"
-              className={currentCategory?.id === category.id ? 'is-active' : ''}
-              aria-pressed={currentCategory?.id === category.id}
-              onClick={() => selectCategory(category.id)}
-            >
-              {category.name}
-            </button>
-          ))}
-        </div>
-        {currentCategory && subcategories.length > 0 && (
-          <>
-            <span className="catalog-filters__label">Subcategorías de {currentCategory.name}</span>
-            <div className="filter-chip-row filter-chip-row--secondary">
-              <button type="button" className={!selectedSubcategory ? 'is-active' : ''} aria-pressed={!selectedSubcategory} onClick={() => selectSubcategory(null)}>Todos</button>
-              {subcategories.map((subcategory) => (
-                <button key={subcategory} type="button" className={selectedSubcategory === subcategory ? 'is-active' : ''} aria-pressed={selectedSubcategory === subcategory} onClick={() => selectSubcategory(subcategory)}>{subcategory}</button>
-              ))}
-            </div>
-          </>
-        )}
-      </section>
-      {selectedCollection && (
-        <button
-          className="collection-filter-chip"
-          type="button"
-          onClick={() => {
-            const next = new URLSearchParams(searchParams);
-            next.delete('coleccion');
-            setSearchParams(next);
-          }}
-          aria-label={`Quitar colección ${selectedCollection.collection.titulo}`}
-          aria-pressed="true"
-        >
-          {selectedCollection.collection.titulo} <X aria-hidden="true" />
-        </button>
-      )}
       <div className="catalog-toolbar">
+        <div className="catalog-category-control" ref={filterRoot}>
+          <button ref={filterTrigger} className="catalog-filter-toggle" type="button" aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={() => setFiltersOpen(!filtersOpen)}>
+            <LayoutGrid aria-hidden="true" /> Categorías <ChevronDown aria-hidden="true" />
+          </button>
+          <div className="catalog-filter-scrim" aria-hidden="true" data-open={filtersOpen} />
+          <section id="catalog-filters" className="catalog-filters" data-open={filtersOpen} inert={!filtersOpen} aria-label="Categorías y subcategorías">
+            <div className="catalog-filter-heading">
+              <strong>Categorías</strong>
+              <button type="button" aria-label="Cerrar categorías" onClick={closeFilters}><X aria-hidden="true" /></button>
+            </div>
+            <button type="button" aria-pressed={!currentCategory} onClick={() => { selectCategory(null); closeFilters(); }}>
+              <LayoutGrid aria-hidden="true" /> Todos los productos
+            </button>
+            {[false, true].map((complementary) => (
+              <div key={String(complementary)} className="catalog-filter-group">
+                <strong>{complementary ? 'Más productos' : 'Familias principales'}</strong>
+                {categories.filter((category) => Boolean(category.isComplementary) === complementary).map((category) => {
+                  const active = currentCategory?.id === category.id;
+                  const children = subcategoriesByFamily.get(category.id) ?? [];
+                  const expanded = (expandedFamily ?? currentCategory?.id) === category.id;
+                  return (
+                    <div key={category.id}>
+                      <div className="catalog-family">
+                        <button type="button" disabled={category.isComingSoon} aria-pressed={active} onClick={() => {
+                          selectCategory(category.id);
+                          setExpandedFamily(category.id);
+                        }}>
+                          <Leaf aria-hidden="true" /> {category.name}{category.isComingSoon && <small>Próximamente</small>}
+                        </button>
+                        {children.length > 0 && !category.isComingSoon && (
+                          <button type="button" className="catalog-family-expand" aria-expanded={expanded} aria-controls={`family-${category.id}`} aria-label={`Subcategorías de ${category.name}`} onClick={() => setExpandedFamily(expanded ? '' : category.id)}>
+                            <ChevronDown aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                      {children.length > 0 && (
+                        <div className="catalog-subcategories" id={`family-${category.id}`} hidden={!expanded}>
+                          {children.map((subcategory) => (
+                            <button key={subcategory} type="button" aria-pressed={active && selectedSubcategory === subcategory} onClick={() => selectSubcategory(subcategory, category.id)}>{subcategory}</button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </section>
+        </div>
         <label className="catalog-search">
           <Search aria-hidden="true" />
           <span className="sr-only">Buscar en el catálogo</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar en el catálogo" />
-          {query && <button type="button" onClick={() => setQuery('')} aria-label="Limpiar búsqueda"><X /></button>}
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar productos…" />
         </label>
-        <label className="favorite-filter">
-          <input
-            type="checkbox"
-            checked={onlyFavorites}
-            onChange={(event) => setOnlyFavorites(event.target.checked)}
-          />
-          <Heart aria-hidden="true" /> Solo favoritos
-        </label>
-        <span className="result-count" aria-live="polite">{visibleProducts.length} resultados</span>
-        {hasActiveFilters && (
-          <button className="clear-filters" type="button" onClick={() => {
+        <button className="favorite-filter" type="button" aria-label="Solo favoritos" aria-pressed={onlyFavorites} onClick={() => setOnlyFavorites(!onlyFavorites)}><Heart aria-hidden="true" /></button>
+      </div>
+      <div className="catalog-filter-summary">
+        <div className="catalog-active-filters">
+          {currentCategory && <FilterChip label={currentCategory.name} onRemove={() => selectCategory(null)} />}
+          {selectedSubcategory && <FilterChip label={selectedSubcategory} onRemove={() => selectSubcategory(null)} />}
+          {selectedCollection && <FilterChip label={selectedCollection.collection.titulo} collection onRemove={() => removeParam('coleccion')} />}
+          {query.trim() && <FilterChip label={query.trim()} onRemove={() => { setQuery(''); removeParam('q'); }} />}
+          {onlyFavorites && <FilterChip label="Solo favoritos" onRemove={() => setOnlyFavorites(false)} />}
+          {hasActiveFilters && <button className="clear-filters" type="button" onClick={() => {
             setQuery('');
             setOnlyFavorites(false);
             navigate('/catalogo');
-          }}>Limpiar filtros</button>
-        )}
+          }}>Limpiar filtros</button>}
+        </div>
+        <span className="result-count" aria-live="polite">{visibleProducts.length} resultados</span>
       </div>
       <ProductGrid items={visibleProducts} favorites={favorites} />
     </main>
@@ -751,21 +815,36 @@ function Rating({ slug }: { slug: string }) {
 export function ProductPage({ favorites, onContact }: { favorites: Favorites; onContact: (product?: string) => void }) {
   const { slug = '' } = useParams();
   const product = products.find((item) => item.slug === slug);
-  const [zoomed, setZoomed] = useState(false);
-  const [showIdeas, setShowIdeas] = useState(false);
-  const fact = product ? productFacts[product.id] : undefined;
-  const education = product ? productEducation[product.id] : undefined;
-  const imagePresentation = product ? getProductImagePresentation(product.slug) : null;
-
   if (!product) return <main className="section-shell not-found"><h1>Producto no encontrado</h1></main>;
+  return <ProductDetail key={product.id} product={product} favorites={favorites} onContact={onContact} />;
+}
+
+function ProductDetail({ product, favorites, onContact }: { product: Product; favorites: Favorites; onContact: (product?: string) => void }) {
+  const [zoomed, setZoomed] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [showIdeas, setShowIdeas] = useState(false);
+  const fact = productFacts[product.id];
+  const education = productEducation[product.id];
+  const image = failed ? undefined : product.images[0];
+  const imagePresentation = getProductImagePresentation(product.slug, image);
+  useEffect(() => {
+    if (!zoomed) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setZoomed(false);
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [zoomed]);
 
   return (
     <main className="product-page section-shell">
       <div className="product-detail-visual">
         <div className="product-detail-media">
-          {product.images[0] ? (
+          {image ? (
             <img
-              src={product.images[0]}
+              src={image}
+              onError={() => setFailed(true)}
+              decoding="async"
               alt={product.imageAlt || product.name}
               style={{
                 objectPosition: imagePresentation?.objectPosition,
@@ -776,20 +855,42 @@ export function ProductPage({ favorites, onContact }: { favorites: Favorites; on
           ) : (
             <PhotoPlaceholder />
           )}
-          {product.images[0] && (
+          {image && (
             <button type="button" onClick={() => setZoomed(true)}><ZoomIn /> Ampliar</button>
           )}
         </div>
         <ProductPresentations product={product} />
       </div>
       <article className="product-detail-copy">
+        <div className="product-intro">
         <span className="eyebrow">{product.subcategory}</span>
         <h1>{product.name}</h1>
         <p className="detail-description">{product.shortDescription}</p>
-        {product.longDescription && <p>{product.longDescription}</p>}
+        </div>
+        <div className="detail-actions">
+          <FavoriteButton product={product} state={favorites} />
+          <button className="contact-open-button" type="button" onClick={() => onContact(product.name)}>Contáctanos</button>
+        </div>
+      </article>
+      <section className="product-more" aria-label="Más información del producto">
+        {education?.advertencias?.map((warning) => <p className="nutrition-warning" key={warning}>{warning}</p>)}
+        {(product.longDescription || product.traditionalUses.length > 0) && (
+          <details>
+            <summary>Descripción y usos</summary>
+            {product.longDescription && <p>{product.longDescription}</p>}
+            {product.traditionalUses.length > 0 && (
+              <div className="ideas-panel">
+                <button type="button" aria-expanded={showIdeas} onClick={() => setShowIdeas((current) => !current)}>
+                  <Bell aria-hidden="true" /> {showIdeas ? 'Ocultar ideas de uso' : 'Ver ideas de uso'}
+                </button>
+                {showIdeas && <ul>{product.traditionalUses.map((idea) => <li key={idea}>{idea}</li>)}</ul>}
+              </div>
+            )}
+          </details>
+        )}
         {product.variants && product.variants.length > 1 && (
-          <section className="product-variants" aria-labelledby={`variants-${product.id}`}>
-            <h2 id={`variants-${product.id}`}>Presentaciones de esta familia</h2>
+          <details className="product-variants">
+            <summary>Presentaciones de esta familia</summary>
             <ul>
               {product.variants.map((variant) => (
                 <li key={variant.id}>
@@ -799,50 +900,36 @@ export function ProductPage({ favorites, onContact }: { favorites: Favorites; on
               ))}
             </ul>
             <p>Consulta la presentación vigente en el local. Este catálogo no confirma stock en tiempo real.</p>
-          </section>
+          </details>
         )}
         {education?.propiedades.length ? (
-          <section className="nutrition-block" aria-labelledby={`nutrition-${product.id}`}>
-            <h2 id={`nutrition-${product.id}`}>Propiedades nutricionales</h2>
+          <details className="nutrition-block">
+            <summary>Propiedades nutricionales</summary>
             <ul>{education.propiedades.map((property) => <li key={property}>{property}</li>)}</ul>
-          </section>
+          </details>
         ) : null}
         {education?.beneficiosDeNutrientes.length ? (
-          <section className="nutrition-block nutrition-block--benefits" aria-labelledby={`benefits-${product.id}`}>
-            <h2 id={`benefits-${product.id}`}>Beneficios de sus nutrientes</h2>
+          <details className="nutrition-block nutrition-block--benefits">
+            <summary>Beneficios de sus nutrientes</summary>
             <ul>{education.beneficiosDeNutrientes.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul>
-            {education.advertencias?.map((warning) => <p className="nutrition-warning" key={warning}>{warning}</p>)}
+            {education.fuentes.length > 0 && (
             <details className="nutrition-sources">
               <summary>Fuentes de información</summary>
               <ul>{education.fuentes.map((source, index) => <li key={source}><a href={source} target="_blank" rel="noopener noreferrer">Fuente {index + 1}</a></li>)}</ul>
             </details>
-          </section>
+            )}
+          </details>
         ) : null}
         {fact && (
-          <aside className="product-fact">
-            <span aria-hidden="true">?</span>
-            <div><h2>¿Sabías que?</h2><p>{fact}</p></div>
-          </aside>
-        )}
-        <div className="detail-actions">
-          <FavoriteButton product={product} state={favorites} />
-          <button className="contact-open-button" type="button" onClick={() => onContact(product.name)}>Contáctanos</button>
-        </div>
-        {product.traditionalUses.length > 0 && (
-          <div className="ideas-panel">
-            <button type="button" className={showIdeas ? 'is-on' : ''} onClick={() => setShowIdeas((current) => !current)}>
-              <Bell aria-hidden="true" /> {showIdeas ? 'Ocultar ideas de uso' : 'Ver ideas de uso'}
-            </button>
-            {showIdeas && <ul>{product.traditionalUses.map((idea) => <li key={idea}>{idea}</li>)}</ul>}
-          </div>
+          <details><summary>¿Sabías que?</summary><p>{fact}</p></details>
         )}
         <RelatedProducts productId={product.id} />
-        <Rating slug={slug} />
-      </article>
-      {zoomed && product.images[0] && (
+        <Rating key={product.id} slug={product.slug} />
+      </section>
+      {zoomed && image && (
         <div className="modal-overlay image-zoom" onClick={() => setZoomed(false)}>
           <button type="button" onClick={() => setZoomed(false)} aria-label="Cerrar imagen"><X /></button>
-          <img src={product.images[0]} alt={product.imageAlt || product.name} />
+          <img src={image} alt={product.imageAlt || product.name} />
         </div>
       )}
     </main>
@@ -857,11 +944,16 @@ function AboutPage() {
         <h1>BM Nuts</h1>
         <p>En BM Nuts nos gusta atender de cerca. Reunimos frutos secos, frutas deshidratadas, especias, semillas, cereales y hierbas para acompañarte en tus recetas y en tu día a día. Queremos que encuentres lo que buscas, conozcas nuestros productos y recibas una atención amable y clara.</p>
         <p>Visítanos en nuestra matriz al norte de Quito o en la sucursal de Conocoto. Estaremos encantados de ayudarte a descubrir nuevos sabores.</p>
-        <strong>Variedad de productos · Atención cercana · Compra a granel</strong>
+        <Link className="primary-button" to="/contacto">Conoce nuestros locales <ArrowRight aria-hidden="true" /></Link>
       </div>
       <figure className="about-photo">
         <img src="/images/local-bmnuts.webp" alt="Fachada y entrada del local BM Nuts" />
       </figure>
+      <ul className="about-values">
+        <li>Variedad de productos</li>
+        <li>Atención cercana</li>
+        <li>Venta a granel</li>
+      </ul>
     </main>
   );
 }
@@ -969,6 +1061,31 @@ export function BackToTop() {
   );
 }
 
+function RouteScroll() {
+  const { pathname, key } = useLocation();
+  const action = useNavigationType();
+  const positions = useRef(new Map<string, number>());
+  const previous = useRef(pathname);
+  useEffect(() => {
+    const previousMode = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    return () => { history.scrollRestoration = previousMode; };
+  }, []);
+  useLayoutEffect(() => {
+    const oldPath = previous.current;
+    previous.current = pathname;
+    const sameCatalog = oldPath.startsWith('/catalogo') && pathname.startsWith('/catalogo');
+    if (!sameCatalog || action === 'POP' && positions.current.has(key)) {
+      window.scrollTo({ top: action === 'POP' ? positions.current.get(key) ?? 0 : 0, behavior: 'instant' });
+    }
+    const save = () => positions.current.set(key, window.scrollY);
+    window.addEventListener('scroll', save, { passive: true });
+    save();
+    return () => window.removeEventListener('scroll', save);
+  }, [action, key, pathname]);
+  return null;
+}
+
 function App() {
   const favorites = useFavorites();
   const [modalOpen, setModalOpen] = useState(false);
@@ -985,6 +1102,7 @@ function App() {
 
   return (
     <>
+      <RouteScroll />
       <Header />
       <Routes>
         <Route path="/" element={<Home favorites={favorites} onContact={openContact} />} />

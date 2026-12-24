@@ -69,13 +69,11 @@ describe('selector real de precios y presentaciones', () => {
     expect(container.querySelector('output')?.textContent).toContain('Peso aproximado: ½ libra');
   });
 
-  it('mantiene visibles pero deshabilitadas las fracciones inferiores al mínimo', () => {
+  it('omite las fracciones a granel inferiores al mínimo', () => {
     const container = render(<ProductPresentations product={productAt(150)} />);
     const buttons = [...container.querySelectorAll<HTMLButtonElement>('.product-presentations__options button')];
-    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Desde $1', '¼ libra', '½ libra', '1 libra']);
-    expect(buttons[1].disabled).toBe(true);
-    expect(buttons[2].disabled).toBe(true);
-    expect(buttons[3].getAttribute('aria-pressed')).toBe('true');
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual(['Desde $1', '1 libra']);
+    expect(buttons[1].getAttribute('aria-pressed')).toBe('true');
     expect(container.querySelector('output')?.textContent).toContain('1,50');
     expect(container.querySelector('output')?.textContent).toContain('Peso aproximado: 1 libra');
   });

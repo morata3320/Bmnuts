@@ -1,17 +1,22 @@
-import { useRef, useState, type KeyboardEvent, type TouchEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Leaf, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getPublishedProducts, type Product } from '../catalog';
 import { visibleCollections } from '../data/collections';
 import { preparationIdeas, relatedProductIds } from '../data/recipes';
 import { isStandItemActive, standItems, type StandItem } from '../data/stand';
+import { getProductImagePresentation } from '../data/productImagePresentation';
 
 const products = getPublishedProducts();
 const productById = new Map(products.map((product) => [product.id, product]));
 
 function ProductThumb({ product }: { product: Product }) {
-  return product.images[0] ? (
-    <img src={product.images[0]} alt={product.imageAlt || product.name} loading="lazy" />
+  const [failed, setFailed] = useState(false);
+  const src = product.images[0];
+  const profile = getProductImagePresentation(product.slug, src);
+  return src && !failed ? (
+    <img src={src} alt={product.imageAlt || product.name} loading="lazy" decoding="async" onError={() => setFailed(true)}
+      style={{ objectPosition: profile.objectPosition, transform: `scale(${profile.scale})` }} />
   ) : (
     <span className="editorial-placeholder" aria-label={`Fotografía pendiente de ${product.name}`}>
       <Leaf aria-hidden="true" />
@@ -48,26 +53,20 @@ export function CollectionMedia({ title, products, image, imageAlt }: { title: s
 }
 
 export function ThemedCollections() {
-  const track = useRef<HTMLDivElement>(null);
-  const scroll = (direction: number) => track.current?.scrollBy({ left: direction * track.current.clientWidth * 0.85, behavior: 'smooth' });
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowLeft') { event.preventDefault(); scroll(-1); }
-    if (event.key === 'ArrowRight') { event.preventDefault(); scroll(1); }
-  };
-
   return (
-    <section className="collections-section section-shell" aria-labelledby="collections-title">
+    <section className="collections-section" aria-labelledby="collections-title">
+      <div className="section-shell">
       <div className="editorial-heading">
         <div>
           <span className="eyebrow">Colecciones temáticas</span>
           <h2 id="collections-title">Descubre BM Nuts a tu manera</h2>
         </div>
       </div>
-      <div className="collections-track" ref={track} tabIndex={0} aria-label="Colecciones de productos" onKeyDown={onKeyDown}>
+      <div className="collections-track" aria-label="Colecciones de productos">
         {visibleCollections.map((collection) => {
           const collectionProducts = collection.productIds.map((id) => productById.get(id)).filter(Boolean) as Product[];
           return (
-            <article className="collection-card" key={collection.id}>
+            <article className={`collection-card collection-card--${collection.id}`} key={collection.id}>
               <CollectionMedia
                 title={collection.titulo}
                 products={collectionProducts}
@@ -85,17 +84,62 @@ export function ThemedCollections() {
         })}
       </div>
       <Link className="catalog-complete-link" to="/catalogo">Ver catálogo completo <ArrowRight aria-hidden="true" /></Link>
+      </div>
     </section>
   );
 }
 
-export function FeaturedStandCarousel({ onContact }: { onContact: (product?: string) => void }) {
-  const slides = standItems.filter((item) => isStandItemActive(item));
+export function FeaturedStandCarousel({ onContact, slides = getStandSlides() }: { onContact: (product?: string) => void; slides?: StandItem[] }) {
   const [active, setActive] = useState(0);
-  const touchStart = useRef<number | null>(null);
-  const goTo = (index: number) => setActive((index + slides.length) % slides.length);
-  const move = (direction: number) => goTo(active + direction);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const [pageVisible, setPageVisible] = useState(() => !document.hidden);
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+  const root = useRef<HTMLElement>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const index = Math.min(active, Math.max(0, slides.length - 1));
+
+  useEffect(() => {
+    const node = root.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.15 });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [slides.length]);
+
+  useEffect(() => {
+    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const updateMotion = () => setReducedMotion(motion?.matches ?? false);
+    const updateVisibility = () => setPageVisible(!document.hidden);
+    motion?.addEventListener?.('change', updateMotion);
+    document.addEventListener('visibilitychange', updateVisibility);
+    return () => {
+      motion?.removeEventListener?.('change', updateMotion);
+      document.removeEventListener('visibilitychange', updateVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (slides.length < 2 || !visible || !pageVisible || reducedMotion || paused || hovered || focused) return;
+    const timer = window.setTimeout(() => {
+      setActive((index + 1) % slides.length);
+      setSelected(null);
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [index, slides.length, visible, pageVisible, reducedMotion, paused, hovered, focused]);
+
+  const goTo = (next: number) => {
+    if (slides.length < 2) return;
+    setPaused(true);
+    setSelected(null);
+    setActive((next + slides.length) % slides.length);
+  };
+  const move = (direction: number) => goTo(index + direction);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.currentTarget !== event.target || slides.length < 2) return;
     if (event.key === 'ArrowLeft') { event.preventDefault(); move(-1); }
     if (event.key === 'ArrowRight') { event.preventDefault(); move(1); }
     if (event.key === 'Home') { event.preventDefault(); goTo(0); }
@@ -103,15 +147,16 @@ export function FeaturedStandCarousel({ onContact }: { onContact: (product?: str
   };
   const onTouchEnd = (event: TouchEvent<HTMLElement>) => {
     if (touchStart.current === null) return;
-    const distance = event.changedTouches[0].clientX - touchStart.current;
-    if (Math.abs(distance) > 45) move(distance > 0 ? -1 : 1);
+    const touch = event.changedTouches[0];
+    const distance = touch.clientX - touchStart.current.x;
+    if (Math.abs(distance) > 45 && Math.abs(distance) > Math.abs(touch.clientY - touchStart.current.y)) move(distance > 0 ? -1 : 1);
     touchStart.current = null;
   };
 
   if (slides.length === 0) return null;
-  const item = slides[active];
+  const item = slides[index];
   const itemProducts = item.productIds.map((id) => productById.get(id)).filter(Boolean) as Product[];
-  const displayImage = item.image || itemProducts.find((product) => product.images[0])?.images[0];
+  const selectedProduct = itemProducts.find((product) => product.id === selected);
   const hasInformationalRoute = Boolean(item.recipeId || itemProducts.length > 0);
   const standTag = item.id === 'colada-morada'
     ? 'Tradición de temporada'
@@ -124,11 +169,17 @@ export function FeaturedStandCarousel({ onContact }: { onContact: (product?: str
   return (
     <section
       className="stand-section"
+      ref={root}
       aria-labelledby="stand-title"
       aria-roledescription="carrusel"
       tabIndex={0}
       onKeyDown={onKeyDown}
-      onTouchStart={(event) => { touchStart.current = event.touches[0].clientX; }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
+      onTouchStart={(event) => { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; }}
+      onTouchCancel={() => { touchStart.current = null; }}
       onTouchEnd={onTouchEnd}
     >
       <div className="section-shell">
@@ -138,20 +189,43 @@ export function FeaturedStandCarousel({ onContact }: { onContact: (product?: str
             <h2 id="stand-title">El stand de BM Nuts</h2>
             <p>Novedades, combinaciones e ideas para disfrutar nuestros productos</p>
           </div>
-          <div className="carousel-arrows carousel-arrows--light">
+          {slides.length > 1 && <div className="carousel-arrows carousel-arrows--light">
+            <button className="stand-play" type="button" disabled={reducedMotion} onClick={() => setPaused((value) => !value)}>{paused ? 'Reproducir' : 'Pausar'}</button>
             <button type="button" onClick={() => move(-1)} aria-label="Ver diapositiva anterior"><ChevronLeft /></button>
             <button type="button" onClick={() => move(1)} aria-label="Ver diapositiva siguiente"><ChevronRight /></button>
-          </div>
+          </div>}
         </div>
-        <article className={`stand-slide stand-slide--${item.tipo}`} aria-live="polite" aria-label={`${active + 1} de ${slides.length}: ${item.titulo}`}>
+        <article key={item.id} className={`stand-slide stand-slide--${item.tipo}`} aria-label={`${index + 1} de ${slides.length}: ${item.titulo}`}>
+          {item.tipo === 'combinacion' && (
+            <div className="stand-ingredients" role="group" aria-label="Ingredientes">
+              {itemProducts.map((product) => (
+                <button key={product.id} type="button" aria-pressed={selected === product.id} onClick={() => {
+                  setPaused(true);
+                  setSelected(selected === product.id ? null : product.id);
+                }}>
+                  <span className="stand-thumb"><ProductThumb product={product} /></span>
+                  {product.name}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="stand-slide__media">
-            {displayImage ? (
+            {item.image ? (
               <img
-                src={displayImage}
-                alt={item.imageAlt || (item.image ? `Afiche de ${item.titulo} en BM Nuts` : `Producto destacado en ${item.titulo}`)}
-                loading={active === 0 ? 'eager' : 'lazy'}
+                src={item.image}
+                alt={item.imageAlt || `Afiche de ${item.titulo} en BM Nuts`}
+                decoding="async"
               />
-            ) : <span className="editorial-placeholder"><Leaf aria-hidden="true" /></span>}
+            ) : (
+              <div className={`stand-mosaic${selectedProduct ? ' stand-mosaic--selected' : ''}`} aria-live="polite">
+                {(selectedProduct ? [selectedProduct] : itemProducts).map((product) => (
+                  <figure key={product.id}>
+                    <span className="stand-thumb"><ProductThumb product={product} /></span>
+                    <figcaption>{product.name}</figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
           </div>
           <div className="stand-slide__copy">
             <span className="stand-tag"><Sparkles aria-hidden="true" />{standTag}</span>
@@ -159,10 +233,11 @@ export function FeaturedStandCarousel({ onContact }: { onContact: (product?: str
             <p>{item.descripcion}</p>
             {item.includesEditorialYogurt && item.id !== 'yogur-griego' && <p className="stand-yogurt-note">Incluye yogur griego como referencia editorial, no como parte de un paquete.</p>}
             {item.note && <small>{item.note}</small>}
-            <div className="stand-product-list" aria-label="Productos relacionados">
+            {item.tipo !== 'combinacion' && <div className="stand-product-list" aria-label="Productos relacionados">
               {itemProducts.map((product) => <span key={product.id}>{product.name}</span>)}
-            </div>
+            </div>}
             <div className="stand-actions">
+              {selectedProduct && <Link className="stand-contact" to={`/producto/${selectedProduct.slug}`}>Ver producto</Link>}
               {hasInformationalRoute && <Link className="primary-button" to={`/combinacion/${item.id}`}>
                 {item.tipo === 'novedad' ? 'Descubre cómo combinarlo' : 'Conocer combinación'}
               </Link>}
@@ -171,18 +246,18 @@ export function FeaturedStandCarousel({ onContact }: { onContact: (product?: str
             </div>
           </div>
         </article>
-        <div className="stand-dots" aria-label="Elegir diapositiva">
-          {slides.map((slide, index) => (
+        {slides.length > 1 && <div className="stand-dots" aria-label="Elegir diapositiva">
+          {slides.map((slide, slideIndex) => (
             <button
               key={slide.id}
               type="button"
-              className={index === active ? 'is-active' : ''}
-              aria-label={`Ir a diapositiva ${index + 1}: ${slide.titulo}`}
-              aria-current={index === active ? 'true' : undefined}
-              onClick={() => goTo(index)}
+              className={slideIndex === index ? 'is-active' : ''}
+              aria-label={`Ir a diapositiva ${slideIndex + 1}: ${slide.titulo}`}
+              aria-current={slideIndex === index ? 'true' : undefined}
+              onClick={() => goTo(slideIndex)}
             />
           ))}
-        </div>
+        </div>}
       </div>
     </section>
   );

@@ -26,7 +26,11 @@ const PRODUCT_IMAGE_PRESENTATION: Record<string, Partial<ProductImagePresentatio
   'manicris-japones': { scale: 1.12, objectPosition: '45% 54%', framePadding: 10, note: 'Compensa lienzo vertical y margen lateral.' },
   'sacha-inchi': { scale: 1.12, objectPosition: '44% 54%', framePadding: 10, note: 'Compensa lienzo vertical y margen lateral.' },
   'haba-de-sal': { scale: 1.04, framePadding: 12, note: 'Normaliza el diámetro perceptual del cuenco.' },
-  'haba-de-dulce': { scale: 1.04, framePadding: 12, note: 'Normaliza el diámetro perceptual del cuenco.' },
+  'mani-salado': { usable: false, note: 'Pendiente de una foto que identifique la presentación salada.' },
+  'haba-de-dulce': { usable: false, note: 'Pendiente de foto aprobada del haba dulce.' },
+  'pasa-negra': { usable: false, note: 'Pendiente de reemplazo por artefactos en la fotografía.' },
+  'arandano-negro': { usable: false, note: 'Pendiente de reemplazo por artefactos en la fotografía.' },
+  'ciruela-pasa': { usable: false, note: 'Pendiente de reemplazo por artefactos en la fotografía.' },
   'haba-picante': { scale: 1.12, objectPosition: '43% 52%', framePadding: 8, note: 'Compensa lienzo vertical.' },
   'garbanzo-de-dulce': { scale: 1.13, objectPosition: '42% 52%', framePadding: 8, note: 'Compensa lienzo vertical.' },
   'garbanzo-de-sal': { scale: 1.11, objectPosition: '43% 52%', framePadding: 9, note: 'Compensa lienzo vertical.' },
@@ -37,9 +41,11 @@ const PRODUCT_IMAGE_PRESENTATION: Record<string, Partial<ProductImagePresentatio
   },
 };
 
-export const getProductImagePresentation = (slug: string): ProductImagePresentation => ({
+export const getProductImagePresentation = (slug: string, src?: string): ProductImagePresentation => ({
   ...DEFAULT_PRESENTATION,
-  ...PRODUCT_IMAGE_PRESENTATION[slug],
+  ...(src?.startsWith('/images/products/condimentos/')
+    ? { framePadding: 0, note: 'Encuadre cuadrado de las ilustraciones de condimentos.' }
+    : PRODUCT_IMAGE_PRESENTATION[slug]),
 });
 
 export const productImageIncidents = Object.entries(PRODUCT_IMAGE_PRESENTATION)
