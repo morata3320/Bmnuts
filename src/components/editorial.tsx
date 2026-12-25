@@ -9,6 +9,13 @@ import { getProductImagePresentation } from '../data/productImagePresentation';
 
 const products = getPublishedProducts();
 const productById = new Map(products.map((product) => [product.id, product]));
+const standEditorial: Record<string, [string, string]> = {
+  'desayuno-cremoso': ['stand-desayuno-cremoso', 'Avena con almendras, linaza y fruta deshidratada'],
+  'crunch-para-yogur': ['stand-crunch-yogur', 'Yogur con almendras laminadas, pasa rubia y linaza molida'],
+  'pausa-dulce-crujiente': ['stand-pausa-dulce', 'Maní tostado, nueces y frutas deshidratadas en cuencos'],
+  'esenciales-de-cocina': ['stand-esenciales-cocina', 'Cuatro condimentos molidos en cuencos'],
+  'para-compartir': ['stand-para-compartir', 'Snacks salados en cuencos separados'],
+};
 
 function ProductThumb({ product }: { product: Product }) {
   const [failed, setFailed] = useState(false);
@@ -157,6 +164,7 @@ export function FeaturedStandCarousel({ onContact, slides = getStandSlides() }: 
   const item = slides[index];
   const itemProducts = item.productIds.map((id) => productById.get(id)).filter(Boolean) as Product[];
   const selectedProduct = itemProducts.find((product) => product.id === selected);
+  const editorial = standEditorial[item.id];
   const hasInformationalRoute = Boolean(item.recipeId || itemProducts.length > 0);
   const standTag = item.id === 'colada-morada'
     ? 'Tradición de temporada'
@@ -196,36 +204,16 @@ export function FeaturedStandCarousel({ onContact, slides = getStandSlides() }: 
           </div>}
         </div>
         <article key={item.id} className={`stand-slide stand-slide--${item.tipo}`} aria-label={`${index + 1} de ${slides.length}: ${item.titulo}`}>
-          {item.tipo === 'combinacion' && (
-            <div className="stand-ingredients" role="group" aria-label="Ingredientes">
-              {itemProducts.map((product) => (
-                <button key={product.id} type="button" aria-pressed={selected === product.id} onClick={() => {
-                  setPaused(true);
-                  setSelected(selected === product.id ? null : product.id);
-                }}>
-                  <span className="stand-thumb"><ProductThumb product={product} /></span>
-                  {product.name}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="stand-slide__media">
-            {item.image ? (
-              <img
-                src={item.image}
-                alt={item.imageAlt || `Afiche de ${item.titulo} en BM Nuts`}
-                decoding="async"
-              />
-            ) : (
-              <div className={`stand-mosaic${selectedProduct ? ' stand-mosaic--selected' : ''}`} aria-live="polite">
-                {(selectedProduct ? [selectedProduct] : itemProducts).map((product) => (
-                  <figure key={product.id}>
-                    <span className="stand-thumb"><ProductThumb product={product} /></span>
-                    <figcaption>{product.name}</figcaption>
-                  </figure>
-                ))}
-              </div>
-            )}
+          <div className={`stand-slide__media${item.image ? ' stand-slide__media--flyer' : ''}`}>
+            {item.image ? <img src={item.image} alt={item.imageAlt || item.titulo} decoding="async" />
+              : (
+                <figure className="stand-composition" aria-live="polite">
+                  {selectedProduct?.images[0]
+                    ? <span className="stand-thumb"><ProductThumb key={selectedProduct.id} product={selectedProduct} /></span>
+                    : editorial && <img src={`/images/editorial/refresh/${editorial[0]}.webp`} alt={`Ilustración editorial de ${editorial[1]}`} decoding="async" />}
+                  {selectedProduct && <figcaption>{selectedProduct.name}{!selectedProduct.images[0] && <small>Fotografía del producto próximamente</small>}</figcaption>}
+                </figure>
+              )}
           </div>
           <div className="stand-slide__copy">
             <span className="stand-tag"><Sparkles aria-hidden="true" />{standTag}</span>
@@ -236,6 +224,19 @@ export function FeaturedStandCarousel({ onContact, slides = getStandSlides() }: 
             {item.tipo !== 'combinacion' && <div className="stand-product-list" aria-label="Productos relacionados">
               {itemProducts.map((product) => <span key={product.id}>{product.name}</span>)}
             </div>}
+            {item.tipo === 'combinacion' && (
+              <div className="stand-ingredients" role="group" aria-label="Ingredientes">
+                {itemProducts.map((product) => (
+                  <button key={product.id} type="button" aria-pressed={selected === product.id} onClick={() => {
+                    setPaused(true);
+                    setSelected(selected === product.id ? null : product.id);
+                  }}>
+                  <span className="stand-thumb" aria-hidden="true"><ProductThumb product={product} /></span>
+                    {product.name}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="stand-actions">
               {selectedProduct && <Link className="stand-contact" to={`/producto/${selectedProduct.slug}`}>Ver producto</Link>}
               {hasInformationalRoute && <Link className="primary-button" to={`/combinacion/${item.id}`}>

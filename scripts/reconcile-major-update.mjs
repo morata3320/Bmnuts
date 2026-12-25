@@ -353,6 +353,14 @@ const publicCatalog = {
   products,
 };
 
+const gingerCandy = products.find((product) => product.id === 'BMN26-9a02ac53fe9c' && product.slug === 'caramelos-de-jengibre-coco');
+if (gingerCandy) {
+  gingerCandy.name = 'Caramelos de Jengibre';
+  gingerCandy.shortDescription = 'Caramelos de Jengibre de BM Nuts.';
+  gingerCandy.tags = ['Especias y condimentos', 'Caramelos', 'de', 'Jengibre'];
+  const variant = gingerCandy.variants.find((item) => item.id === 'VAR-a520849d7542');
+  if (variant) variant.name = gingerCandy.name;
+}
 const serializedPublic = JSON.stringify(publicCatalog, null, 2);
 const fixedPriceRecords = publicPriceRecords.filter((record) => record.pricingBasis === 'fixed');
 const bulkPriceRecords = publicPriceRecords.filter((record) => record.pricingBasis === 'per_lb');

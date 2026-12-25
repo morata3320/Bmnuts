@@ -59,7 +59,7 @@ describe('colecciones y stand editorial', () => {
     expect(container.querySelectorAll('.collection-card')).toHaveLength(4);
     expect(container.querySelectorAll<HTMLImageElement>('.collection-card__editorial-image img')).toHaveLength(4);
     expect([...container.querySelectorAll<HTMLImageElement>('.collection-card__editorial-image img')]
-      .every((image) => image.getAttribute('src')?.startsWith('/images/editorial/coleccion-'))).toBe(true);
+      .every((image) => image.getAttribute('src')?.startsWith('/images/editorial/refresh/coleccion-'))).toBe(true);
     const links = [...container.querySelectorAll<HTMLAnchorElement>('.collection-card a')];
     expect(links.every((link) => link.getAttribute('href')?.startsWith('/catalogo?coleccion='))).toBe(true);
   });

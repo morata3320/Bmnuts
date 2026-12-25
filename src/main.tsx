@@ -356,7 +356,42 @@ export function ContactModal({
 export function Header() {
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const mainNav = useRef<HTMLElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    if (!menuOpen) return;
+    mainNav.current?.querySelector('a')?.focus();
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuTrigger.current?.focus();
+    };
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !mainNav.current?.contains(event.target) && !menuTrigger.current?.contains(event.target)) setMenuOpen(false);
+    };
+    document.addEventListener('keydown', handleKey);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, [menuOpen]);
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      setScrolled((previous) => window.scrollY > (previous ? 20 : 36));
+    };
+    const scroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', scroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', scroll);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   const inputRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const searchToggle = useRef<HTMLButtonElement>(null);
@@ -401,7 +436,10 @@ export function Header() {
   };
 
   return (
-    <header className="site-header">
+    <header className="site-header" data-scrolled={scrolled} data-panel-open={menuOpen || searchOpen}>
+      <div className="top-scroll-blur" aria-hidden="true">
+        {[10, 5, 2].map((radius) => <span key={radius} style={{ backdropFilter: `blur(${radius}px)`, WebkitBackdropFilter: `blur(${radius}px)` }} />)}
+      </div>
       <div className="header-brand-row">
         <Link className="brand-mark" to="/" aria-label="BM Nuts - Inicio">
           <img src={data.brand.logo} alt="Logo de BM Nuts" />
@@ -413,8 +451,9 @@ export function Header() {
         <div className="header-socials"><SocialLinks compact /></div>
         <button
           className="menu-button"
+          ref={menuTrigger}
           type="button"
-          onClick={() => setMenuOpen((current) => !current)}
+          onClick={() => { setMenuOpen((current) => !current); setSearchOpen(false); }}
           aria-expanded={menuOpen}
           aria-label={menuOpen ? 'Cerrar menú' : 'Abrir menú'}
         >
@@ -423,7 +462,7 @@ export function Header() {
       </div>
       <div className="header-nav-band">
       <div className="header-nav-row">
-        <nav className={menuOpen ? 'is-open' : ''} aria-label="Navegación principal">
+        <nav ref={mainNav} className={menuOpen ? 'is-open' : ''} aria-label="Navegación principal">
           {[
             ['/', 'Inicio'],
             ['/catalogo', 'Catálogo'],
@@ -485,7 +524,6 @@ export function Header() {
   );
 }
 
-const GRADUAL_BLUR_LAYERS = [2, 5, 9, 14, 20];
 
 export const getCarouselEdgeState = (scrollLeft: number, scrollWidth: number, clientWidth: number, tolerance = 4) => {
   const maxScroll = Math.max(0, scrollWidth - clientWidth);
@@ -495,19 +533,6 @@ export const getCarouselEdgeState = (scrollLeft: number, scrollWidth: number, cl
     right: maxScroll - scrollLeft > tolerance,
   };
 };
-
-function GradualBlur({ side, visible }: { side: 'left' | 'right'; visible: boolean }) {
-  return (
-    <div className={`gradual-blur gradual-blur--${side}${visible ? ' is-visible' : ''}`} aria-hidden="true">
-      {GRADUAL_BLUR_LAYERS.map((radius) => (
-        <span
-          key={radius}
-          style={{ backdropFilter: `blur(${radius}px)`, WebkitBackdropFilter: `blur(${radius}px)` }}
-        />
-      ))}
-    </div>
-  );
-}
 
 function FeaturedProductsCarousel({ favorites, onContact }: { favorites: Favorites; onContact: (product?: string) => void }) {
   void onContact;
@@ -564,8 +589,6 @@ function FeaturedProductsCarousel({ favorites, onContact }: { favorites: Favorit
         <div className="featured-carousel__track" ref={track} tabIndex={0} aria-label="Selección editorial de productos">
           {featured.map((product) => <ProductCard key={product.id} product={product} favorites={favorites} />)}
         </div>
-        <GradualBlur side="left" visible={edges.left} />
-        <GradualBlur side="right" visible={edges.right} />
       </div>
     </div>
   );
@@ -585,7 +608,7 @@ function Home({ favorites, onContact }: { favorites: Favorites; onContact: (prod
           </div>
         </div>
         <figure className="hero-gallery">
-          <img src="/images/editorial/coleccion-desayunos.webp" alt="Composición con almendras, avena, semillas y frutos deshidratados" fetchPriority="high" />
+          <img src="/images/editorial/refresh/hero-bm-nuts.webp" alt="Frutos secos, avena, frutas deshidratadas y especias sobre madera y lino verde" fetchPriority="high" />
         </figure>
       </section>
 
@@ -639,7 +662,10 @@ export function CatalogPage({ favorites, onContact }: { favorites: Favorites; on
     const panel = filterRoot.current?.querySelector<HTMLElement>('.catalog-filters');
     const mobile = window.matchMedia?.('(max-width: 767px)').matches;
     const previousOverflow = document.body.style.overflow;
-    panel?.querySelector('button')?.focus();
+    if (panel) {
+      panel.scrollTop = 0;
+      panel.querySelector('button')?.focus({ preventScroll: true });
+    }
     if (mobile) document.body.style.overflow = 'hidden';
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Element && (!filterRoot.current?.contains(event.target) || event.target.matches('.catalog-filter-scrim'))) closeFilters();
@@ -871,7 +897,6 @@ function ProductDetail({ product, favorites, onContact }: { product: Product; fa
           <FavoriteButton product={product} state={favorites} />
           <button className="contact-open-button" type="button" onClick={() => onContact(product.name)}>Contáctanos</button>
         </div>
-      </article>
       <section className="product-more" aria-label="Más información del producto">
         {education?.advertencias?.map((warning) => <p className="nutrition-warning" key={warning}>{warning}</p>)}
         {(product.longDescription || product.traditionalUses.length > 0) && (
@@ -926,6 +951,7 @@ function ProductDetail({ product, favorites, onContact }: { product: Product; fa
         <RelatedProducts productId={product.id} />
         <Rating key={product.id} slug={product.slug} />
       </section>
+      </article>
       {zoomed && image && (
         <div className="modal-overlay image-zoom" onClick={() => setZoomed(false)}>
           <button type="button" onClick={() => setZoomed(false)} aria-label="Cerrar imagen"><X /></button>

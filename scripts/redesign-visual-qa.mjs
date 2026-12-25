@@ -7,7 +7,7 @@ import { URL } from 'node:url';
 import { argv } from 'node:process';
 
 const chrome = 'http://127.0.0.1:9227';
-const output = resolve('../tmp/redizeno/capturas');
+const output = resolve('../tmp/responsive-v2/capturas');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.png': 'image/png', '.pdf': 'application/pdf' };
 async function serve(folder) {
   const root = resolve(folder);
@@ -57,7 +57,7 @@ async function run(expression) {
 }
 async function navigate(base, path) {
   await call('Page.navigate', { url: base + path });
-  for (let attempts = 0; attempts < 40; attempts += 1) {
+  for (let attempts = 0; attempts < 150; attempts += 1) {
     await new Promise((done) => setTimeout(done, 100));
     if (await run(`location.href === ${JSON.stringify(base + path)} && !!document.querySelector('main h1')`)) return;
   }
@@ -70,18 +70,19 @@ async function capture(name, selector) {
   await writeFile(resolve(output, name + '.png'), Buffer.from(data, 'base64'));
 }
 
-const baseline = await serve('../tmp/redizeno/baseline');
+const baseline = await serve('../tmp/responsive-v2/baseline');
 const updated = await serve('dist');
 try {
   await call('Page.enable');
   await call('Page.addScriptToEvaluateOnNewDocument', { source: "localStorage.setItem('bm-notice','1')" });
   const routes = [['catalogo', '/catalogo/especias-y-condimentos'], ['detalle', '/producto/almendra-natural'], ['nosotros', '/nosotros']];
-  for (const width of [1440, 1280, 1024, 768, 390, 360]) {
+  for (const [width, height] of [[1440,900],[1366,768],[1024,768],[768,1024],[360,780],[375,812],[390,844],[393,852],[414,896],[430,932],[844,390]]) {
+    if (argv.some((arg) => arg.startsWith('--width=')) && !argv.includes(`--width=${width}`)) continue;
     const mobile = width <= 768;
-    await call('Emulation.setDeviceMetricsOverride', { width, height: mobile ? 900 : 1050, deviceScaleFactor: 1, mobile });
+    await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: mobile || height === 390 });
     await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     for (const [label, base] of [['antes', baseline.url], ['despues', updated.url]]) {
-      if (label === 'antes' && ![1440, 390].includes(width)) continue;
+      if (label === 'antes' && ![1440, 1366, 390].includes(width)) continue;
       if (label === 'antes' && argv.includes('--updated-only')) continue;
       await navigate(base, '/');
       await capture(`${label}-${width}-inicio`);
@@ -89,21 +90,21 @@ try {
       await capture(`${label}-${width}-stand`, '.stand-section');
       await run("document.querySelectorAll('.stand-dots button')[2].click()");
       if (label === 'despues') {
-        assert.ok(await run("document.querySelectorAll('.stand-mosaic figure').length > 1"));
-        await capture(`${label}-${width}-mosaico`, '.stand-section');
+        assert.ok(await run("!!document.querySelector('.stand-slide__copy .stand-ingredients') && !!document.querySelector('.stand-composition img')"));
+        await capture(`${label}-${width}-composicion`, '.stand-slide');
         await run("Array.from(document.querySelectorAll('.stand-ingredients button')).find(x=>x.textContent==='Avena').click()");
-        assert.equal(await run("document.querySelector('.stand-mosaic figcaption').textContent"), 'Avena');
+        assert.ok(await run("document.querySelector('.stand-composition figcaption').textContent.includes('Avena')"));
+        await capture(`${label}-${width}-avena`, '.stand-slide');
+        await run("Array.from(document.querySelectorAll('.stand-ingredients button')).find(x=>x.textContent==='Almendra natural').click()");
+        assert.ok(await run("!!document.querySelector('.stand-composition .stand-thumb img')"));
       }
       await capture(`${label}-${width}-combinacion`, '.stand-section');
       await run("document.querySelector('.featured-section').scrollIntoView({block:'start',behavior:'instant'})");
-      for (const [position, offset, edges] of [['inicio', '0', 'right'], ['medio', 'max/2', 'left,right'], ['final', 'max', 'left']]) {
-        await run(`(() => { const track=document.querySelector('.featured-carousel__track'); const max=track.scrollWidth-track.clientWidth; track.scrollLeft=${offset}; })()`);
-        await capture(`${label}-${width}-blur-${position}`);
-        if (label === 'despues') {
-          const state = await run(`Array.from(document.querySelectorAll('.gradual-blur.is-visible')).map(x=>[x.className.match(/--(left|right)/)[1], getComputedStyle(x).pointerEvents, getComputedStyle(x.lastElementChild).backdropFilter])`);
-          assert.equal(state.map(([side]) => side).join(','), edges);
-          assert.ok(state.every(([, pointer, filter]) => pointer === 'none' && filter === 'blur(20px)'));
-        }
+      await capture(`${label}-${width}-editorial`);
+      if (label === 'despues') {
+        assert.ok(await run("document.querySelector('.site-header').dataset.scrolled === 'true' && !document.querySelector('.gradual-blur')"));
+        assert.equal(await run("getComputedStyle(document.querySelector('.top-scroll-blur')).pointerEvents"), 'none');
+        assert.ok(await run('document.documentElement.scrollWidth <= document.documentElement.clientWidth'));
       }
       for (const [name, path] of routes) {
         await navigate(base, path);

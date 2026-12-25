@@ -5093,14 +5093,14 @@
     {
       "id": "BMN26-9a02ac53fe9c",
       "slug": "caramelos-de-jengibre-coco",
-      "name": "Caramelos de Jengibre/coco",
+      "name": "Caramelos de Jengibre",
       "categoryId": "especias-y-condimentos",
       "subcategory": "Especias y condimentos",
       "groupId": null,
       "variants": [
         {
           "id": "VAR-a520849d7542",
-          "name": "Caramelos de Jengibre/coco",
+          "name": "Caramelos de Jengibre",
           "presentation": "und.",
           "availabilityPolicy": "habitual",
           "saleMode": "unit"
@@ -5108,7 +5108,7 @@
       ],
       "availabilityPolicy": "habitual",
       "saleMode": "unit",
-      "shortDescription": "Caramelos de Jengibre/coco forma parte de especias y condimentos de BM Nuts.",
+      "shortDescription": "Caramelos de Jengibre de BM Nuts.",
       "longDescription": null,
       "traditionalUses": [],
       "nutritionFacts": [],
@@ -5126,7 +5126,7 @@
         "Especias y condimentos",
         "Caramelos",
         "de",
-        "Jengibre/coco"
+        "Jengibre"
       ]
     },
     {

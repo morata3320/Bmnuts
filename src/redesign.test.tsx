@@ -36,6 +36,14 @@ it('integra 66 WebP cuadrados por identidad y conserva la ruta y búsqueda hist�
     expect(width).toBe(height);
   }
   expect(searchProducts(products, 'nuez común')).toContainEqual(expect.objectContaining({ id: 'BMN-007', name: 'Nuez', slug: 'nuez-comun' }));
+  const ginger = products.find((item) => item.id === 'BMN26-9a02ac53fe9c');
+  expect(ginger).toMatchObject({
+    slug: 'caramelos-de-jengibre-coco',
+    name: 'Caramelos de Jengibre',
+    approvedPriceCents: 15,
+    variants: [expect.objectContaining({ id: 'VAR-a520849d7542', name: 'Caramelos de Jengibre' })],
+  });
+  expect(searchProducts(products, 'coco')).not.toContain(ginger);
 });
 
 it('cierra el buscador con lupa, Escape, clic fuera, envío y sugerencia', () => {
@@ -95,9 +103,11 @@ it('avanza a los seis segundos si está visible y pausa al seleccionar un ingred
   expect(current()).not.toBe(first);
   act(() => document.querySelector<HTMLButtonElement>('[aria-label="Ver diapositiva siguiente"]')!.click());
   const ingredient = [...document.querySelectorAll<HTMLButtonElement>('.stand-ingredients button')].find((button) => button.textContent === 'Avena')!;
-  expect(document.querySelectorAll('.stand-mosaic figure').length).toBeGreaterThan(1);
+  expect(document.querySelector('.stand-slide__copy .stand-ingredients')).not.toBeNull();
+  expect(document.querySelector('.stand-composition img')?.getAttribute('src')).toContain('stand-desayuno-cremoso');
   act(() => ingredient.click());
-  expect(document.querySelector('.stand-mosaic figcaption')?.textContent).toBe('Avena');
+  expect(document.querySelector('.stand-composition figcaption')?.textContent).toContain('Avena');
+  expect(document.querySelector('.stand-composition figcaption')?.textContent).toContain('Fotografía del producto próximamente');
   const selected = current();
   act(() => vi.advanceTimersByTime(12000));
   expect(current()).toBe(selected);
